@@ -162,6 +162,13 @@ Selects what triggers a fetch.
 | --------- | ------ | ----------- | ------------------------------------------------------------------- |
 | `method`  | string | `none`      | `none` (always-on polling loop), `deepSleep`, or `lightSleep`. Deep sleep is the battery-saving mode for hardware; the default `none` polls the button and works everywhere, including the Wokwi simulator. |
 
+> **Battery note:** `method` takes effect only once `config.json` is on the
+> device filesystem (`pio run -t uploadfs`). Without it the firmware falls back
+> to the always-on `none` default and a 4xAA pack drains in roughly a day
+> instead of lasting for weeks. The boot log prints the active mode
+> (`Power: shutdown method '...'`) and logs a warning when this fallback
+> happens, so verify it once over the serial monitor before running on battery.
+
 ### `ota`
 
 Read only by the OTA build (`uploadMethod = "ota"`); ignored otherwise. After

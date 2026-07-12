@@ -1,6 +1,7 @@
 # [esp32-fetch-data](https://jhauga.github.io/esp32-fetch-data/)
 
-- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `0.2.2`
+- `ctrl + click` to view [documentation](https://jhauga.github.io/esp32-fetch-data/index.html)
+- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `0.2.4`
 
 Firmware for an ESP32 that fetches a text data file over WiFi and prints it to a
 character display. It is built for low-power, battery-friendly operation and is
@@ -20,7 +21,11 @@ different displays, triggers, and timing without recompiling.
   wakes on the next button press, as if the power were switched back on. This lets a
   small battery pack last far longer than a continuously powered display. (The
   built-in default is the always-on polling mode, which works everywhere - including
-  the Wokwi simulator - without relying on deep-sleep wake.)
+  the Wokwi simulator - without relying on deep-sleep wake.) The boot log prints the
+  active power mode and warns when the device falls back to always-on because
+  `config.json` was not found on the filesystem - a battery pack drains in about a
+  day in that state, so run `pio run -t uploadfs` and check the log once over the
+  serial monitor.
 - **Offline cache** - the last successful reading is stored in non-volatile
   memory. If a fetch fails, the device shows a brief `Connection Error` notice and
   then falls back to the cached value (`Fetch memory: <value>`). On the very first

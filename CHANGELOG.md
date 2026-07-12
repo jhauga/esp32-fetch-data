@@ -3,6 +3,35 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.4] - 2026-07-12
+
+### Added
+
+- Case statement in `showScreen` with conditions to determine the screen
+  output. This allows for all data output to the screen to be edited in
+  one place instead of finding the several lines where function is called
+  in order to customize the data output to the display.
+
+### Fixed
+
+- Battery drain from the WiFi radio being left on when idle. After a fetch in
+  the always-on (`none`) polling mode - or after a failed connect, which kept
+  retrying in the background - the radio stayed powered indefinitely, drawing
+  tens of mA and emptying a 4xAA pack in about a day. The radio is now powered
+  off once a fetch cycle completes in the polling loop, before light sleep, and
+  before deep sleep, and is brought back on demand by the next fetch. OTA
+  builds keep the radio up where the update listener needs it.
+
+### Changed
+
+- The always-on (`none`) polling mode now runs the CPU at 80 MHz instead of
+  240 MHz, roughly halving the idle awake current. The sleep modes keep the
+  full clock so a fetch completes quickly and the device gets back to sleep.
+- The boot log now prints the active power mode
+  (`Power: shutdown method '...'`) and warns when the firmware falls back to
+  the always-on default because no `config.json` was found on LittleFS - the
+  state that silently drains a battery pack in about a day.
+
 ## [0.2.3] - 2026-06-24
 
 ### Changed

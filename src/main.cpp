@@ -66,7 +66,51 @@ String sanitizeData(const String& rawData) {
   return cleaned.length() > 0 ? cleaned : "<no data>";
 }
 
-void showScreen(const String& line1, const String& line2) {
+// Print to screen, using switch statement to determine all outputs. Having
+// all outputdata in switch statments makes them available to edit in one
+// place instead of editing different lines to change screen data.
+// screenOutput: Case to use for data to output for screen
+// count: Used only in case 0 for loading progress indicator
+// rawData: The fetched or data from memory
+void showScreen(int screenOutput,
+                uint8_t count = 0,
+                const String& rawData = "") {
+  // declare the string line variables, and define in switch
+  String line1;
+  String line2;
+  switch (screenOutput) {
+    case 0: {
+      line1 = "Connecting WiFi";
+      line2 = progressDots(count);
+      break;
+    }
+    case 1: {
+      line1 = "WiFi connected";
+      line2 = "Fetching data";
+      break;
+    }
+    case 2: {
+      line1 = "Fetching Data";
+      line2 = "Loading...";
+      break;
+    }
+    case 3: {
+      line1 = "Current Data:";
+      line2 = rawData;
+      break;
+    }
+    case 4: {
+      line1 = "Connection Error";
+      line2 = "Last fetched value";
+      break;
+    }
+    case 5: {
+      line1 = "Fetch memory:";
+      line2 = rawData;
+      break;
+    }
+  }
+  // output line 1 and line 2 value accordingly
   if (g_display) {
     g_display->showLines(line1, line2);
   }
@@ -78,6 +122,15 @@ void displayOff() {
   if (g_display) {
     g_display->powerOff();
   }
+}
+
+// Fully powers down the radio. ensureWifi brings it back on demand, so this is
+// safe to call whenever the connection is no longer needed. Left alone, an idle
+// STA link -- or a failed connect endlessly retrying in the background -- keeps
+// the modem drawing tens of mA, which is what empties a battery pack.
+void wifiOff() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
 }
 
 // Connects to WiFi, surfacing progress on the display. Returns false on timeout.
@@ -93,7 +146,7 @@ bool ensureWifi() {
   uint8_t dotCount = 0;
 
   while (WiFi.status() != WL_CONNECTED) {
-    showScreen("Connecting WiFi", progressDots(dotCount));
+    showScreen(0, dotCount);
     delay(250);
     dotCount = (dotCount + 1) % 4;
 
@@ -105,7 +158,7 @@ bool ensureWifi() {
 
   Serial.print("Connected. IP: ");
   Serial.println(WiFi.localIP());
-  showScreen("WiFi connected", "Fetching data");
+  showScreen(1);
   delay(500);
   return true;
 }
@@ -152,7 +205,7 @@ FetchResult fetchData() {
 // One full cycle: connect, fetch, display. On failure, fall back to the last
 // cached reading with a brief connection-error notice (goal 2).
 void runFetchCycle() {
-  showScreen("Fetched Data", "Loading...");
+  showScreen(2);
 
   FetchResult result;
   if (ensureWifi()) {
@@ -163,20 +216,20 @@ void runFetchCycle() {
     storage::saveLastData(result.value);
     Serial.print("Fetched data: ");
     Serial.println(result.value);
-    showScreen("Fetched Data", result.value);
+    showScreen(3, 0, result.value);
     return;
   }
 
   // Connection/fetch failure -> show notice, then the cached value.
   Serial.println("Fetch failed; using stored value.");
-  showScreen("Connection Error", "last fetched value");
+  showScreen(4);
   delay(g_config.connectionErrorMs);
 
   String cached = storage::loadLastData();
   if (cached.isEmpty()) {
     cached = "<none>";
   }
-  showScreen("Fetch memory:", cached);
+  showScreen(5, 0, cached);
 }
 
 // An action fired: fetch and show the result, hold it on screen for the
@@ -231,6 +284,7 @@ gpio_int_type_t actionWakeLevel() {
 // instead, which can wake from any GPIO.
 void enterDeepSleep() {
   displayOff();
+  wifiOff();  // stop the radio cleanly before powering down
 
   switch (g_config.actionType) {
     case ActionType::Button: {
@@ -290,6 +344,11 @@ void runPollingLoop() {
 
     if (lastButtonState == releasedState && currentButtonState == pressedState) {
       runFetchCycle();
+      // Idle with the radio off; the next press reconnects. OTA builds keep it
+      // up because the always-on listener needs the link.
+      if (!ota::enabled()) {
+        wifiOff();
+      }
       displayActive = true;
       shownAt = millis();
     }
@@ -300,6 +359,9 @@ void runPollingLoop() {
       millis() - lastRefreshAt >= g_config.timerIntervalMs) {
     lastRefreshAt = millis();
     runFetchCycle();
+    if (!ota::enabled()) {
+      wifiOff();
+    }
     displayActive = true;
     shownAt = millis();
   }
@@ -334,13 +396,26 @@ ShutdownMethod resolveShutdownMethod() {
   return g_config.shutdownMethod;
 }
 
+// Human-readable name of a shutdown method, for the boot log.
+const char* shutdownMethodName(ShutdownMethod method) {
+  switch (method) {
+    case ShutdownMethod::DeepSleep:
+      return "deepSleep";
+    case ShutdownMethod::LightSleep:
+      return "lightSleep";
+    case ShutdownMethod::None:
+      return "none (always on)";
+  }
+  return "unknown";
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   delay(50);
 
-  loadConfig(g_config);
+  const bool configLoaded = loadConfig(g_config);
 
   // WiFi credential provisioning. The first USB flash ships a config.json with
   // the real network credentials, which are saved to NVS here. Later (OTA)
@@ -373,6 +448,25 @@ void setup() {
   // a non-RTC button/sensor pin still wakes the device (via light sleep) instead
   // of sleeping forever. Everything below reads g_config.shutdownMethod.
   g_config.shutdownMethod = resolveShutdownMethod();
+  Serial.printf("Power: shutdown method '%s'.\n",
+                shutdownMethodName(g_config.shutdownMethod));
+
+  if (g_config.shutdownMethod == ShutdownMethod::None) {
+    // The always-on loop spends nearly all its time idle, so run the core at
+    // 80 MHz (the lowest clock the WiFi stack supports) to roughly halve the
+    // awake current. The sleep modes keep the default clock so a fetch
+    // finishes fast and the device gets back to sleep sooner.
+    setCpuFrequencyMhz(80);
+    if (!configLoaded) {
+      // The most expensive way to run on battery is by accident: without
+      // config.json on LittleFS the firmware silently falls back to this
+      // always-on mode and a 4xAA pack drains in about a day.
+      Serial.println(
+          "WARNING: no config.json loaded; power management fell back to the "
+          "always-on default. On battery, upload the filesystem "
+          "(pio run -t uploadfs) so power.shutdown.method takes effect.");
+    }
+  }
 
   const esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
   Serial.printf("Boot (wake cause: %d).\n", static_cast<int>(wakeCause));
@@ -438,6 +532,12 @@ void loop() {
     }
 
     displayOff();  // dark while sleeping
+    // The connection does not survive the nap anyway, so power the radio off
+    // rather than letting it retry through the sleep; the wake-up fetch
+    // reconnects. OTA builds skip this: the listener's socket must survive.
+    if (!ota::enabled()) {
+      wifiOff();
+    }
     esp_light_sleep_start();
     runActionCycle();  // woke from the action: fetch, hold, then blank again
   }
