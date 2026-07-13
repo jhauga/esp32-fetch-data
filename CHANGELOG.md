@@ -3,7 +3,33 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.2.4] - 2026-07-12
+## [0.3.0-alpha] - 2026-07-13
+
+### Added
+
+- Low-power baseline pass at boot (`src/Power.h`, run from `setup()` as
+  `power::begin`), independent of the sleep strategy, that closes two idle leaks:
+  - **Unused peripherals off.** This is a WiFi-only firmware, so the Bluetooth
+    controller is stopped (`btStop`) rather than left clocked. The SAR ADC is
+    left in its default unpowered state - the firmware performs no `analogRead`,
+    so it never acquires the ADC power domain and there is nothing drawing on it.
+    The I²C/SPI/UART buses are only ever started by the driver that uses them, so
+    an unused bus is never brought up in the first place (nothing to tear down).
+  - **No floating GPIOs.** Every GPIO the active configuration does not drive is
+    tied to a defined level with an internal pulldown (`INPUT_PULLDOWN`). A
+    floating input picks up noise that both radiates EMI and burns current in the
+    input buffer as it toggles around the logic threshold; pulling it low removes
+    both. The used-pin set is derived from the configuration (trigger pin plus the
+    display wiring for the active driver family - I²C, parallel, or SPI), so pins
+    in use are skipped. Flash pins (6-11), the UART0 log pins (1, 3), and the boot
+    strapping pins (0, 2, 5, 12, 15) are never touched; input-only pins (34-39)
+    have no internal pulldown and are reported but left to an external resistor.
+- Optional per-pin diagnostic dump (`power::configureUnusedPins(cfg, true)`)
+  listing each managed GPIO as used or unused and the state the pass left it in,
+  as a portable stand-in for the newer IDF `gpio_dump_io_configuration` this core
+  does not provide. Off by default so normal boots stay quiet.
+
+## [0.2.4-alpha] - 2026-07-12
 
 ### Added
 
@@ -32,7 +58,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the always-on default because no `config.json` was found on LittleFS - the
   state that silently drains a battery pack in about a day.
 
-## [0.2.3] - 2026-06-24
+## [0.2.3-alpha] - 2026-06-24
 
 ### Changed
 
@@ -54,7 +80,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   manifest and the firmware image, so GitHub Release download URLs (which 302 to
   the asset CDN) work on-device. Raw hosts that serve directly are unaffected.
 
-## [0.2.2]
+## [0.2.2-alpha]
 
 ### Changed
 
@@ -85,7 +111,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   explains that the device only answers while its OTA window is open (or
   continuously in `none` power mode).
 
-## [0.2.1]
+## [0.2.1-alpha]
 
 ### Fixed
 
@@ -96,7 +122,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pins, and light-sleep wake now uses GPIO level wake instead of `ext0`. Any
   valid input pin works; RTC pins still get full deep sleep for the lowest power.
 
-## [0.2.0]
+## [0.2.0-alpha]
 
 ### Added
 
@@ -135,7 +161,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (including the proxy manifest format), the automated build/release pipeline,
   and the credential-provisioning security model.
 
-## [0.1.0]
+## [0.1.0-alpha]
 
 ### Added
 
@@ -165,7 +191,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   macros injected by the build script, falling back to the reference `lcd_i2c`
   circuit when the script does not run.
 
-## [0.0.0]
+## [0.0.0-alpha]
 
 ### Changed
 

@@ -28,6 +28,7 @@
 #include "Arduino_ota.h"
 #include "Config.h"
 #include "Display.h"
+#include "Power.h"
 #include "Storage.h"
 
 namespace {
@@ -443,6 +444,12 @@ void setup() {
   } else if (g_config.actionType == ActionType::Sensor) {
     pinMode(g_config.sensorPin, INPUT);
   }
+
+  // Low-power baseline (independent of the sleep strategy below): stop the
+  // unused Bluetooth/ADC blocks and pull every GPIO the active configuration
+  // does not drive to a defined level so no unused pin floats. Runs after the
+  // display and trigger pins are claimed so those are skipped.
+  power::begin(g_config);
 
   // Pick the shutdown method the configured trigger pin can actually support, so
   // a non-RTC button/sensor pin still wakes the device (via light sleep) instead

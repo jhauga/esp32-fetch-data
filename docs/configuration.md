@@ -132,11 +132,11 @@ These keys are read only by the optional drivers and ignored by `lcd_i2c`.
 | --------------- | ------ | ------- | --------------------------------------------------- |
 | `parallel.rs`   | number | `19`    | Parallel LCD register-select pin.                   |
 | `parallel.en`   | number | `23`    | Parallel LCD enable pin.                            |
-| `parallel.d4`–`d7` | number | `18/17/16/15` | Parallel LCD 4-bit data pins.              |
+| `parallel.d4`-`d7` | number | `18/17/16/15` | Parallel LCD 4-bit data pins.              |
 | `spi.cs`        | number | `5`     | SPI chip-select (ILI9341 TFT / MAX7219 matrix).     |
 | `spi.dc`        | number | `2`     | ILI9341 data/command pin.                           |
 | `spi.rst`       | number | `4`     | ILI9341 reset pin.                                  |
-| `rotation`      | number | `1`     | ILI9341 orientation, `0`–`3`.                       |
+| `rotation`      | number | `1`     | ILI9341 orientation, `0`-`3`.                       |
 | `matrixDevices` | number | `4`     | Number of chained 8x8 MAX7219 modules.              |
 
 SPI displays use the board's hardware SPI bus (VSPI: SCK 18, MOSI 23) for clock
@@ -168,6 +168,34 @@ Selects what triggers a fetch.
 > instead of lasting for weeks. The boot log prints the active mode
 > (`Power: shutdown method '...'`) and logs a warning when this fallback
 > happens, so verify it once over the serial monitor before running on battery.
+
+### Automatic low-power baseline
+
+Independent of `power.shutdown.method`, the firmware runs a low-power pass at boot
+(`src/Power.h`) in every mode. There are no config keys for it - it is derived
+from the rest of your configuration - but it affects how unused pins behave, so it
+is worth knowing when wiring custom hardware:
+
+- **Unused peripherals are turned off.** The Bluetooth controller is stopped
+  (this firmware only uses WiFi), and the SAR ADC is left unpowered because the
+  firmware never performs an analog read. The I²C/SPI/UART buses are only started
+  by the driver that uses them, so an unused bus is never powered up to begin with.
+- **Unused GPIOs are pulled low.** Every pin the active configuration does not
+  drive is set to `INPUT_PULLDOWN` so it sits at a defined level instead of
+  floating (a floating input radiates EMI and leaks current). The pins your
+  configuration uses - the trigger pin and the wiring for the selected display
+  driver - are detected automatically and left alone.
+
+Pins that are never touched, even when unused: the flash pins (GPIO 6-11), the
+serial-log pins (GPIO 1 and 3), and the boot strapping pins (GPIO 0, 2, 5, 12,
+15). Input-only pins (GPIO 34-39) have no internal pulldown, so if you leave one
+unconnected, add an external pull resistor.
+
+> **Wiring note:** if you attach something to a GPIO but do not tell the firmware
+> about it in `config.json` (for example a peripheral on a pin outside the
+> configured trigger/display set), that pin is treated as unused and pulled low.
+> Put every pin you wire into the relevant `config.json` key so it is recognized
+> as in use.
 
 ### `ota`
 
@@ -209,7 +237,7 @@ adapts the sleep behavior to the pin so a press always wakes the device:
 - **`none` (always-on polling)** and **`lightSleep`** wake from any digital GPIO,
   so any valid pin works.
 - **`deepSleep`** wakes a button/sensor through the `ext0` source, which is
-  limited to RTC-capable pins. On a standard ESP32 these are GPIO 0, 2, 4, 12–15,
+  limited to RTC-capable pins. On a standard ESP32 these are GPIO 0, 2, 4, 12-15,
   25, 26, 27, 32, 33, 34, 35, 36, and 39.
 
 If `deepSleep` is selected with a non-RTC pin (for example GPIO 5), the device

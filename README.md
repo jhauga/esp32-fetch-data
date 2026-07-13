@@ -1,7 +1,7 @@
 # [esp32-fetch-data](https://jhauga.github.io/esp32-fetch-data/)
 
 - `ctrl + click` to view [documentation](https://jhauga.github.io/esp32-fetch-data/index.html)
-- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `0.2.4`
+- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `0.3.0`
 
 Firmware for an ESP32 that fetches a text data file over WiFi and prints it to a
 character display. It is built for low-power, battery-friendly operation and is
@@ -26,6 +26,11 @@ different displays, triggers, and timing without recompiling.
   `config.json` was not found on the filesystem - a battery pack drains in about a
   day in that state, so run `pio run -t uploadfs` and check the log once over the
   serial monitor.
+- **Low-power baseline** - at boot the firmware stops the unused Bluetooth
+  controller (this is a WiFi-only design) and ties every GPIO the active
+  configuration does not drive to a defined level with an internal pulldown, so no
+  unused pin is left floating to radiate EMI or leak current. This runs in every
+  power mode, on top of the sleep/clock savings above.
 - **Offline cache** - the last successful reading is stored in non-volatile
   memory. If a fetch fails, the device shows a brief `Connection Error` notice and
   then falls back to the cached value (`Fetch memory: <value>`). On the very first
@@ -63,6 +68,7 @@ The reference circuit uses:
 src/main.cpp           Main program: boot, fetch cycle, sleep/wake logic
 src/Config.h           config.json loader (LittleFS + ArduinoJson) with defaults
 src/Display.h          Display abstraction, I²C LCD driver, serial fallback
+src/Power.h            Low-power baseline: unused peripherals off, unused pins parked
 src/Storage.h          Non-volatile cache of the last fetched value (NVS)
 src/Arduino_ota.h      Optional over-the-air update service (uploadMethod = "ota")
 scripts/               Pre-build config scripts and the OTA push helper
