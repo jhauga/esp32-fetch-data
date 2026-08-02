@@ -74,10 +74,13 @@ inline void ensureService(const AppConfig& cfg) {
 }
 
 // Passive listen window: service pushed updates until the window elapses.
-inline void offerWindow(const AppConfig& cfg) {
+// Returns true only when the window actually ran (and thus held the device
+// awake); false when it was skipped, so the caller still shows the result for
+// the normal display window.
+inline bool offerWindow(const AppConfig& cfg) {
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("OTA window: WiFi not connected; skipping.");
-    return;
+    return false;
   }
   ensureService(cfg);
   // Re-assert no-sleep each window: reconnecting WiFi after a light/deep sleep
@@ -91,6 +94,7 @@ inline void offerWindow(const AppConfig& cfg) {
     delay(10);  // yield to the WiFi/OTA stack; keep the listener responsive
   }
   Serial.println("OTA window closed.");
+  return true;
 }
 
 // Records a completed proxy update: the version (so the same build is not
@@ -222,8 +226,10 @@ inline void handle() { ArduinoOTA.handle(); }
 inline bool run(const AppConfig& cfg) {
   switch (cfg.otaMode) {
     case OtaMode::Window:
-      detail::offerWindow(cfg);
-      return true;
+      // A skipped window (e.g. WiFi down after a failed fetch) held nothing,
+      // so the caller must still run the normal display hold -- otherwise the
+      // cached value would be blanked the instant it was shown.
+      return detail::offerWindow(cfg);
     case OtaMode::Proxy:
     case OtaMode::Periodic:
       // Proxy checks per fetch. Periodic normally polls from loop() on steady

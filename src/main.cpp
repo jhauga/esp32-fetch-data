@@ -276,6 +276,23 @@ gpio_int_type_t actionWakeLevel() {
   return g_config.buttonActiveLow ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL;
 }
 
+// Sensor dwell filter: a sensor hit counts only after the pin stays active
+// (high) for sensorHoldMs, so a noise blip -- or a spurious wake from sleep --
+// does not trigger a full fetch cycle. Always true for non-sensor actions.
+bool sensorHoldSatisfied() {
+  if (g_config.actionType != ActionType::Sensor) {
+    return true;
+  }
+  const unsigned long startedAt = millis();
+  while (millis() - startedAt < g_config.sensorHoldMs) {
+    if (digitalRead(g_config.sensorPin) != HIGH) {
+      return false;
+    }
+    delay(10);
+  }
+  return true;
+}
+
 // Configures the wake source for the configured action and enters deep sleep.
 // The display is turned off first so the device sleeps showing nothing.
 //
@@ -304,6 +321,12 @@ void enterDeepSleep() {
       break;
     }
     case ActionType::Sensor: {
+      // The sensor is active-high, so hold the pin low while asleep. Without a
+      // pull the pin floats once the digital GPIO block powers down, and noise
+      // on a floating ext0 pin wakes the device repeatedly, draining the
+      // battery it was sleeping to protect.
+      rtc_gpio_pulldown_en(static_cast<gpio_num_t>(g_config.sensorPin));
+      rtc_gpio_pullup_dis(static_cast<gpio_num_t>(g_config.sensorPin));
       esp_sleep_enable_ext0_wakeup(
           static_cast<gpio_num_t>(g_config.sensorPin), 1);
       Serial.printf("Deep sleep: wake on sensor (GPIO %d).\n",
@@ -334,9 +357,29 @@ void enterDeepSleep() {
 // elapses.
 void runPollingLoop() {
   static int lastButtonState = HIGH;
+  static int lastSensorState = LOW;
   static unsigned long lastRefreshAt = 0;
   static bool displayActive = false;
   static unsigned long shownAt = 0;
+
+  if (g_config.actionType == ActionType::Sensor) {
+    const int currentSensorState = digitalRead(g_config.sensorPin);
+    // Rising edge starts the dwell check; the hold filter rejects blips.
+    if (lastSensorState == LOW && currentSensorState == HIGH &&
+        sensorHoldSatisfied()) {
+      runFetchCycle();
+      if (!ota::enabled()) {
+        wifiOff();
+      }
+      displayActive = true;
+      shownAt = millis();
+      // Require the sensor to release before it can trigger again, mirroring
+      // the button's edge detection.
+      lastSensorState = HIGH;
+    } else {
+      lastSensorState = currentSensorState;
+    }
+  }
 
   if (g_config.actionType == ActionType::Button) {
     const int currentButtonState = digitalRead(g_config.buttonPin);
@@ -488,7 +531,10 @@ void setup() {
   const bool actionIsUserTriggered =
       g_config.actionType == ActionType::Button ||
       g_config.actionType == ActionType::Sensor;
-  const bool shouldFetch = !actionIsUserTriggered || wokeFromAction;
+  // A sensor wake must also pass the dwell filter (sensorHoldMs), so a noise
+  // blip that woke the device goes straight back to sleep instead of fetching.
+  const bool shouldFetch = (!actionIsUserTriggered || wokeFromAction) &&
+                           (!wokeFromAction || sensorHoldSatisfied());
 
   if (shouldFetch) {
     runActionCycle();  // fetch, hold for the window, then turn the display off
@@ -546,6 +592,10 @@ void loop() {
       wifiOff();
     }
     esp_light_sleep_start();
-    runActionCycle();  // woke from the action: fetch, hold, then blank again
+    // Woke from the action: fetch, hold, then blank again. A sensor wake must
+    // first pass the dwell filter; a blip re-enters sleep on the next loop.
+    if (sensorHoldSatisfied()) {
+      runActionCycle();
+    }
   }
 }

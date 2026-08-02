@@ -3,6 +3,31 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- A presence sensor (`action.type = "sensor"`) now triggers a fetch in the
+  always-on (`none`) power mode. The polling loop only read the button, so a
+  sensor-triggered configuration on steady power never fetched at all; the
+  sensor is now polled with the same edge detection as the button and must
+  release before it can trigger again.
+- `action.sensor.holdMs` is now enforced. The dwell time was documented and
+  parsed but never used, so any noise blip on the sensor pin - including one
+  that woke the device from light or deep sleep - ran a full fetch cycle. A
+  sensor hit now counts only after the pin stays active for `holdMs`; a blip
+  that wakes the device sends it straight back to sleep.
+- Deep sleep with a sensor trigger now enables the RTC pulldown on the wake
+  pin, matching what the button path already did. Without it the pin floated
+  once the digital GPIO block powered down, and noise on the floating `ext0`
+  input woke the device repeatedly - draining the battery it was sleeping to
+  protect.
+- OTA `window` mode no longer blanks the display immediately when the update
+  window is skipped. After a failed fetch (WiFi down) the skipped window still
+  reported that it had held the device awake, so the cached value was cleared
+  the instant it was shown; a skipped window now falls back to the normal
+  `display.displayTimeMs` hold.
+
 ## [0.3.0-alpha] - 2026-07-13
 
 ### Added
