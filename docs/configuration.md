@@ -30,7 +30,8 @@ A complete annotated example lives in
     "rows": 2,
     "i2c": { "sda": 21, "scl": 22 },
     "preserveNewlines": false,
-    "displayTimeMs": 10000
+    "displayTimeMs": 10000,
+    "showFetchProgress": false
   },
   "action": {
     "type": "button",
@@ -41,7 +42,7 @@ A complete annotated example lives in
   },
   "power": {
     "shutdown": {
-      "method": "deepSleep"
+      "method": "hibernate"
     }
   },
   "ota": {
@@ -85,17 +86,18 @@ reads it and defines the `ARDUINO_OTA` flag when it is `ota`. See
 
 ### `display`
 
-| Key               | Type    | Default    | Description                                                            |
-| ----------------- | ------- | ---------- | --------------------------------------------------------------------- |
-| `type`            | string  | `lcd_i2c`  | Display driver. `lcd_i2c` is built in; the optional drivers below are routable only when their build flag is set. Unknown values use the fallback. |
-| `externalHandler` | string  | `""`       | Identifier for a custom display handler when `type` is unaccounted.   |
-| `i2cAddress`      | string  | `0x27`     | I²C address; accepts hex strings (`"0x27"`) or numbers.               |
-| `columns`         | number  | `16`       | Display width in characters.                                          |
-| `rows`            | number  | `2`        | Display height in rows.                                               |
-| `i2c.sda`         | number  | `21`       | I²C SDA pin.                                                          |
-| `i2c.scl`         | number  | `22`       | I²C SCL pin.                                                          |
-| `preserveNewlines`| boolean | `false`    | Keep embedded newlines instead of collapsing them to spaces.         |
-| `displayTimeMs`   | number  | `10000`    | How long fetched data stays on screen, after which the display turns off until the next action. |
+| Key                 | Type    | Default    | Description                                                            |
+| ------------------- | ------- | ---------- | ---------------------------------------------------------------------- |
+| `type`              | string  | `lcd_i2c`  | Display driver. `lcd_i2c` is built in; the optional drivers below are routable only when their build flag is set. Unknown values use the fallback. |
+| `externalHandler`   | string  | `""`       | Identifier for a custom display handler when `type` is unaccounted.    |
+| `i2cAddress`        | string  | `0x27`     | I²C address; accepts hex strings (`"0x27"`) or numbers.                |
+| `columns`           | number  | `16`       | Display width in characters.                                           |
+| `rows`              | number  | `2`        | Display height in rows.                                                |
+| `i2c.sda`           | number  | `21`       | I²C SDA pin.                                                           |
+| `i2c.scl`           | number  | `22`       | I²C SCL pin.                                                           |
+| `preserveNewlines`  | boolean | `false`    | Keep embedded newlines instead of collapsing them to spaces.           |
+| `displayTimeMs`     | number  | `10000`    | How long fetched data stays on screen, after which the display turns off until the next action. |
+| `showFetchProgress` | boolean | `true`     | Show the "Connecting WiFi" / "Fetching data" progress screens while a cycle runs. Set `false` on battery: the display stays dark until the result is ready, so the backlight is lit only for `displayTimeMs` instead of the whole connect and fetch. Result and error screens always show. |
 
 **Unaccounted displays.** If `type` is not a built-in driver, the firmware logs a
 warning and switches to a serial fallback so the device keeps running. Set
@@ -160,7 +162,29 @@ Selects what triggers a fetch.
 
 | Key       | Type   | Default     | Description                                                          |
 | --------- | ------ | ----------- | ------------------------------------------------------------------- |
-| `method`  | string | `none`      | `none` (always-on polling loop), `deepSleep`, or `lightSleep`. Deep sleep is the battery-saving mode for hardware; the default `none` polls the button and works everywhere, including the Wokwi simulator. |
+| `method`  | string | `none`      | One of `none`, `lightSleep`, `deepSleep`, `hibernate` (see below).  |
+
+The default `none` keeps an always-on polling loop, which works everywhere
+(including the Wokwi simulator). The sleep modes are the battery-saving options
+for hardware, from lightest to deepest:
+
+- **`lightSleep`** - the CPU naps between fetches and wakes from any digital
+  GPIO. The middle ground for triggers on non-RTC pins.
+- **`deepSleep`** - full power-down between fetches; a button/sensor wakes the
+  device through the RTC `ext0` source (RTC-capable pin required).
+- **`hibernate`** - deep sleep plus every RTC power domain the configured wake
+  source does not need is forced off (RTC memories, crystal, and internal
+  oscillators), cutting the chip-level sleep current roughly in half versus
+  `deepSleep`. When the trigger is a button or sensor, the RTC peripherals
+  domain automatically stays powered so the wake pin (and its RTC pull) keeps
+  working - a press still wakes the device exactly as in `deepSleep`. With a
+  `timer`/`none` trigger every domain is powered off and only the RTC timer
+  wakes the device. Use this on battery.
+
+On a typical dev board the regulator and power LED draw a few mA on their own,
+which dwarfs the microamp-level difference between `deepSleep` and `hibernate`.
+`hibernate` costs nothing to use, but for multi-month battery life the
+board-level draws matter most.
 
 > **Battery note:** `method` takes effect only once `config.json` is on the
 > device filesystem (`pio run -t uploadfs`). Without it the firmware falls back

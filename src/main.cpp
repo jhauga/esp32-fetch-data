@@ -76,6 +76,14 @@ String sanitizeData(const String& rawData) {
 void showScreen(int screenOutput,
                 uint8_t count = 0,
                 const String& rawData = "") {
+  // Cases 0-2 are pre-fetch progress screens (connecting/fetching). They are
+  // feedback only, so display.showFetchProgress = false suppresses them: the
+  // display stays dark through the whole connect + fetch and the backlight is
+  // lit only for the result window, which is a large share of the awake-time
+  // draw on battery. Result and error screens (3-5) always show.
+  if (screenOutput <= 2 && !g_config.showFetchProgress) {
+    return;
+  }
   // declare the string line variables, and define in switch
   String line1;
   String line2;
@@ -160,7 +168,9 @@ bool ensureWifi() {
   Serial.print("Connected. IP: ");
   Serial.println(WiFi.localIP());
   showScreen(1);
-  delay(500);
+  if (g_config.showFetchProgress) {
+    delay(500);  // hold the notice long enough to read; pointless when hidden
+  }
   return true;
 }
 
@@ -293,8 +303,37 @@ bool sensorHoldSatisfied() {
   return true;
 }
 
+// Hibernation: deep sleep with every RTC power domain the configured wake
+// source does not need forced off, dropping the chip-level sleep current from
+// roughly 10 uA (plain deep sleep) to roughly 5 uA. Nothing this firmware
+// keeps across a sleep lives in RTC memory (the cached reading and WiFi
+// credentials are in NVS flash), so the RTC memory banks and oscillators can
+// always go. The RTC peripherals domain is the one exception: the ext0 wake
+// source and the RTC pull holding the wake pin at a defined level both live
+// there, so a button/sensor trigger keeps it powered - turning it off would
+// leave the device unable to wake on a press (or waking constantly on a
+// floating pin). Timer wake runs from the RTC slow clock and needs none of it.
+void applyHibernatePowerDomains() {
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC8M, ESP_PD_OPTION_OFF);
+
+  if (actionUsesWakePin()) {
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+    Serial.println(
+        "Hibernate: RTC peripherals stay on so the wake pin works; all other "
+        "RTC domains off.");
+  } else {
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
+    Serial.println("Hibernate: all RTC domains off (timer wake only).");
+  }
+}
+
 // Configures the wake source for the configured action and enters deep sleep.
-// The display is turned off first so the device sleeps showing nothing.
+// The display is turned off first so the device sleeps showing nothing. The
+// hibernate method rides this same path and additionally powers down the RTC
+// domains the wake source does not need (see applyHibernatePowerDomains).
 //
 // Deep sleep can only wake from a GPIO via ext0, which is limited to RTC-capable
 // pins. The caller guarantees the wake pin is RTC-capable before selecting deep
@@ -345,6 +384,10 @@ void enterDeepSleep() {
           static_cast<uint64_t>(g_config.timerIntervalMs) * 1000ULL);
       break;
     }
+  }
+
+  if (g_config.shutdownMethod == ShutdownMethod::Hibernate) {
+    applyHibernatePowerDomains();
   }
 
   Serial.flush();
@@ -428,8 +471,10 @@ void runPollingLoop() {
 // (just without the deepest power state). RTC pins and timer/none triggers are
 // returned unchanged.
 ShutdownMethod resolveShutdownMethod() {
-  if (g_config.shutdownMethod == ShutdownMethod::DeepSleep &&
-      actionUsesWakePin() &&
+  const bool wantsDeepSleep =
+      g_config.shutdownMethod == ShutdownMethod::DeepSleep ||
+      g_config.shutdownMethod == ShutdownMethod::Hibernate;
+  if (wantsDeepSleep && actionUsesWakePin() &&
       !rtc_gpio_is_valid_gpio(static_cast<gpio_num_t>(actionWakePin()))) {
     Serial.printf(
         "GPIO %d is not RTC-capable, so deep sleep cannot wake on it; "
@@ -445,6 +490,8 @@ const char* shutdownMethodName(ShutdownMethod method) {
   switch (method) {
     case ShutdownMethod::DeepSleep:
       return "deepSleep";
+    case ShutdownMethod::Hibernate:
+      return "hibernate";
     case ShutdownMethod::LightSleep:
       return "lightSleep";
     case ShutdownMethod::None:
@@ -479,6 +526,13 @@ void setup() {
 
   g_display = createDisplay(g_config);
   g_display->begin();
+  if (!g_config.showFetchProgress) {
+    // begin() lights the backlight. With the progress screens hidden, keep the
+    // display dark from the very start of the cycle; showing a result turns it
+    // back on. Otherwise the backlight would burn over a blank screen for the
+    // whole connect + fetch on every wake.
+    displayOff();
+  }
 
   // Configure the trigger pin for polling/level reads.
   if (g_config.actionType == ActionType::Button) {
@@ -543,7 +597,8 @@ void setup() {
     displayOff();  // nothing shown until an action occurs
   }
 
-  if (g_config.shutdownMethod == ShutdownMethod::DeepSleep) {
+  if (g_config.shutdownMethod == ShutdownMethod::DeepSleep ||
+      g_config.shutdownMethod == ShutdownMethod::Hibernate) {
     enterDeepSleep();  // does not return
   }
   // ShutdownMethod::None / LightSleep fall through to loop().
@@ -591,6 +646,7 @@ void loop() {
     if (!ota::enabled()) {
       wifiOff();
     }
+    Serial.flush();  // drain the UART before the clocks gate off
     esp_light_sleep_start();
     // Woke from the action: fetch, hold, then blank again. A sensor wake must
     // first pass the dwell filter; a blip re-enters sleep on the next loop.

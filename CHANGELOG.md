@@ -3,6 +3,38 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.2-alpha] - 2026-08-06
+
+### Added
+
+- `hibernate` power mode (`power.shutdown.method = "hibernate"`): deep sleep
+  plus every RTC power domain the configured wake source does not need forced
+  off (RTC slow/fast memory, crystal, and the internal 8 MHz oscillator),
+  cutting the chip-level sleep current roughly in half versus `deepSleep`.
+  The RTC peripherals domain automatically stays powered when the trigger is a
+  button or sensor, because the `ext0` wake source and the RTC pull holding the
+  wake pin at a defined level live there - a press wakes the device exactly as
+  in `deepSleep`. With a `timer`/`none` trigger every domain is powered off.
+  Nothing the firmware keeps across a sleep lives in RTC memory (the cached
+  reading and WiFi credentials are in NVS flash), so no state is lost. A
+  non-RTC wake pin falls back to light sleep, same as `deepSleep`.
+- `display.showFetchProgress` option. When `false`, the pre-fetch progress
+  screens ("Connecting WiFi", "WiFi connected", "Fetching data") are
+  suppressed and the 500 ms connected-notice hold is skipped: the display
+  stays dark through the whole connect and fetch, so the backlight is lit only
+  for the `displayTimeMs` result window instead of the tens of seconds a slow
+  connection can take. Result and error screens always show. Defaults to
+  `true`, keeping the familiar feedback (and the Wokwi simulator experience)
+  unchanged.
+
+### Changed
+
+- `data/config.json` and `config.example.json` now ship the battery-optimized
+  settings: `power.shutdown.method = "hibernate"` and
+  `display.showFetchProgress = false`.
+- Light sleep flushes the serial buffer before napping so log lines are no
+  longer cut off when the clocks gate down.
+
 ## [0.3.1-alpha] - 2026-08-01
 
 ### Fixed

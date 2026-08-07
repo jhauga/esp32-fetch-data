@@ -16,7 +16,8 @@
     "rows": 2,
     "i2c": { "sda": 21, "scl": 22 },
     "preserveNewlines": false,
-    "displayTimeMs": 10000
+    "displayTimeMs": 10000,
+    "showFetchProgress": false
   },
   "action": {
     "type": "button",
@@ -27,7 +28,7 @@
   },
   "power": {
     "shutdown": {
-      "method": "deepSleep"
+      "method": "hibernate"
     }
   },
   "ota": {

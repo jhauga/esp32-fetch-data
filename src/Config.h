@@ -39,7 +39,12 @@
 enum class ActionType { Button, Sensor, Timer, None };
 
 // Method used to power down between fetch cycles.
-enum class ShutdownMethod { DeepSleep, LightSleep, None };
+//   DeepSleep  - standard deep sleep; RTC domains follow the IDF defaults.
+//   Hibernate  - deep sleep with every RTC power domain the configured wake
+//                source does not need forced off (lowest chip-level draw).
+//   LightSleep - CPU naps between fetches; wakes from any GPIO.
+//   None       - always-on polling loop (the simulator-safe default).
+enum class ShutdownMethod { DeepSleep, Hibernate, LightSleep, None };
 
 // How a built-with-OTA device looks for an update.
 //   Window   - passively listen for a pushed update for a short window after a
@@ -81,6 +86,12 @@ struct AppConfig {
   // How long fetched data stays on screen before the display turns off and the
   // device idles dark until the next action.
   uint32_t displayTimeMs = 10000UL;
+  // Show the connect/fetch progress screens ("Connecting WiFi", "Fetching
+  // data") while a cycle runs. With progress off the display stays dark until
+  // the result is ready, so the backlight is lit only for displayTimeMs instead
+  // of the whole connect + fetch (which can run tens of seconds on a slow
+  // network). Turn off on battery; the default keeps the familiar feedback.
+  bool showFetchProgress = true;
 
   // Optional-driver wiring. These are consumed only by the #ifdef-gated drivers
   // in Display.h; the default lcd_i2c build ignores them entirely.
@@ -147,6 +158,7 @@ inline ShutdownMethod parseShutdown(const String& value) {
   String v = value;
   v.toLowerCase();
   if (v == "lightsleep" || v == "light_sleep") return ShutdownMethod::LightSleep;
+  if (v == "hibernate" || v == "hibernation") return ShutdownMethod::Hibernate;
   if (v == "none") return ShutdownMethod::None;
   return ShutdownMethod::DeepSleep;
 }
@@ -219,6 +231,7 @@ inline bool loadConfig(AppConfig& cfg, const char* path = "/config.json") {
   cfg.i2cScl = display["i2c"]["scl"] | cfg.i2cScl;
   cfg.preserveNewlines = display["preserveNewlines"] | cfg.preserveNewlines;
   cfg.displayTimeMs = display["displayTimeMs"] | cfg.displayTimeMs;
+  cfg.showFetchProgress = display["showFetchProgress"] | cfg.showFetchProgress;
   // Optional-driver wiring (parallel LCD pins, SPI control pins, matrix size).
   JsonObjectConst parallel = display["parallel"];
   cfg.lcdRsPin = parallel["rs"] | cfg.lcdRsPin;
