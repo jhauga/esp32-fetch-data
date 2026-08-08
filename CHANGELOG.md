@@ -3,6 +3,46 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0-dev]
+
+### Added
+
+- Forecast decoding. When the fetched response is a current-conditions JSON
+  document (a `current` object with `temperature_2m`, `weather_code`, and
+  optionally `is_day`), the firmware reads it instead of printing it: the top
+  row shows the condition, the bottom row the temperature and how it reads
+  (`Hot`, `Mild`, `Cold`), and a storm is flagged with a leading `!`. Any other
+  response is printed unchanged, so a plain text `data.url` is unaffected. The
+  decoder lives in `src/Weather.h` and adds no dependency.
+- Weather glyphs for character displays. Up to three 5x8 on/off bitmaps (sun or
+  moon, plus a cloud and rain or snow) are drawn right-aligned on the top row
+  beside a decoded forecast. `DisplayDriver` gained `showGlyphs()` and
+  `supportsGlyphs()`; the I2C LCD implements them with the controller's
+  user-defined characters, and every other driver keeps the no-op default and
+  stays text-only. The top row is fitted around the glyph columns, so text and
+  artwork never overlap.
+- `display.showWeatherGlyph` option, to turn those glyphs on or off. Defaults
+  to `true`. Ignored when the response is not a forecast, or on a display with
+  no user-defined characters.
+- `local-weather-style/STYLE.md`, documenting the display's styling vocabulary
+  and how external render directives map onto a two-row character panel.
+- `scripts/configure_data.py`, a pre-build step that injects `data.url` and
+  `data.httpTimeoutMs` as compile-time defaults, the same way
+  `scripts/configure_display.py` already handles the display block. The Wokwi
+  simulator does not load `config.json`, so without this it fetched the sample
+  URL compiled into `Config.h` rather than the configured one. `config.json`
+  stays the single source of truth: on hardware it is still read at runtime and
+  overrides these defaults with the same values.
+- `display.showWeatherGlyph` is injected as a compile-time default too, so the
+  glyphs can be turned off in simulation as well as on hardware.
+
+### Changed
+
+- `data/config.json` now fetches a weather forecast for the configured
+  coordinates rather than the sample text file. `config.example.json` keeps its
+  generic sample URL; see [Configuration](docs/configuration.md#data) for the
+  forecast form.
+
 ## [0.3.2-alpha] - 2026-08-06
 
 ### Added

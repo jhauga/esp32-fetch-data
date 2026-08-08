@@ -105,6 +105,9 @@ defaults = {
     "DISPLAY_ROWS_DEFAULT": int(display.get("rows", 2)),
     "DISPLAY_SDA_DEFAULT": int(i2c.get("sda", 21)),
     "DISPLAY_SCL_DEFAULT": int(i2c.get("scl", 22)),
+    # C++ keyword spelling, since this one lands in a bool field.
+    "DISPLAY_WEATHER_GLYPH_DEFAULT":
+        "true" if display.get("showWeatherGlyph", True) else "false",
 }
 env.Append(CPPDEFINES=[(name, value) for name, value in defaults.items()])  # noqa: F821
 

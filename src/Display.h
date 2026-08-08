@@ -35,6 +35,16 @@ namespace display_detail {
 // Truncate a single line to `width`, adding an ellipsis when the content does
 // not fit. Optionally collapses embedded newlines into spaces. Shared by every
 // driver so text fitting stays identical across hardware.
+// Height of one user-defined character on an HD44780-class controller: eight
+// rows, each a byte whose low five bits select the lit pixels. Weather.h sizes
+// its bitmaps to the same hardware fact.
+constexpr uint8_t kGlyphRows = 8;
+
+// User-defined character slots a driver may claim. The controller has eight
+// (0-7); slot 0 is left alone so a glyph is never written as a zero byte.
+constexpr uint8_t kFirstGlyphSlot = 1;
+constexpr uint8_t kMaxGlyphSlots = 7;
+
 inline String fitLine(const String& data, uint8_t width, bool preserveNewlines) {
   String line = data;
   if (!preserveNewlines) {
@@ -65,6 +75,23 @@ class DisplayDriver {
   virtual void powerOff() = 0;  // clear + backlight off ahead of sleep
   virtual uint8_t columns() const = 0;
   virtual uint8_t rows() const = 0;
+
+  // True when this panel can render the on/off bitmaps showGlyphs takes.
+  // Callers use it to decide how much of a row to reserve for them.
+  virtual bool supportsGlyphs() const { return false; }
+
+  // Draw `count` 5x8 on/off bitmaps into consecutive columns starting at
+  // (row, col). Each bitmap is display_detail::kGlyphRows bytes; a null entry
+  // is skipped so an unrecognized glyph name draws nothing rather than
+  // garbage. Panels with no user-defined characters keep this no-op default,
+  // which leaves them text-only instead of broken.
+  virtual void showGlyphs(const uint8_t* const bitmaps[], uint8_t count,
+                          uint8_t row, uint8_t col) {
+    (void)bitmaps;
+    (void)count;
+    (void)row;
+    (void)col;
+  }
 
  protected:
   // Fit a line to this display's width using the shared helper.
@@ -114,6 +141,47 @@ class LcdI2cDisplay : public DisplayDriver {
 
   uint8_t columns() const override { return cfg_.lcdColumns; }
   uint8_t rows() const override { return cfg_.lcdRows; }
+
+  bool supportsGlyphs() const override { return true; }
+
+  // Load each bitmap into a CGRAM slot, then print the slots as characters.
+  // Call after showLines: that blanks the row, and these overwrite the columns
+  // it reserved.
+  void showGlyphs(const uint8_t* const bitmaps[], uint8_t count, uint8_t row,
+                  uint8_t col) override {
+    if (row >= cfg_.lcdRows || col >= cfg_.lcdColumns) {
+      return;
+    }
+    if (count > display_detail::kMaxGlyphSlots) {
+      count = display_detail::kMaxGlyphSlots;
+    }
+
+    // Every createChar has to land before the cursor moves: writing CGRAM
+    // leaves the controller's address counter pointing at character memory,
+    // so a setCursor in between would be undone by the next slot load.
+    for (uint8_t i = 0; i < count; ++i) {
+      if (bitmaps[i] == nullptr) {
+        continue;
+      }
+      // LiquidCrystal_I2C takes a mutable buffer, so copy the bitmap out
+      // before handing it over.
+      uint8_t glyph[display_detail::kGlyphRows];
+      for (uint8_t r = 0; r < display_detail::kGlyphRows; ++r) {
+        glyph[r] = bitmaps[i][r];
+      }
+      lcd_.createChar(display_detail::kFirstGlyphSlot + i, glyph);
+    }
+
+    lcd_.setCursor(col, row);
+    for (uint8_t i = 0; i < count && col + i < cfg_.lcdColumns; ++i) {
+      // A null bitmap loaded no slot, so leave its column blank.
+      if (bitmaps[i] == nullptr) {
+        lcd_.print(' ');
+        continue;
+      }
+      lcd_.write(static_cast<uint8_t>(display_detail::kFirstGlyphSlot + i));
+    }
+  }
 
  private:
   // Blank the row first so leftover characters never bleed into a short line.

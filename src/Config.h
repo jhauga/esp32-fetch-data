@@ -34,6 +34,21 @@
 #ifndef DISPLAY_SCL_DEFAULT
 #define DISPLAY_SCL_DEFAULT 22
 #endif
+#ifndef DISPLAY_WEATHER_GLYPH_DEFAULT
+#define DISPLAY_WEATHER_GLYPH_DEFAULT true
+#endif
+
+// Compile-time data-source defaults, injected the same way by
+// scripts/configure_data.py, so the simulator fetches the configured URL rather
+// than the sample one baked in here.
+#ifndef DATA_URL_DEFAULT
+#define DATA_URL_DEFAULT                                      \
+  "https://raw.githubusercontent.com/jhauga/support-repo/"     \
+  "refs/heads/esp32-fetch-text/file.txt"
+#endif
+#ifndef DATA_TIMEOUT_DEFAULT
+#define DATA_TIMEOUT_DEFAULT 10000UL
+#endif
 
 // Action that triggers a data fetch.
 enum class ActionType { Button, Sensor, Timer, None };
@@ -64,10 +79,8 @@ struct AppConfig {
   String wifiPassword = "";
 
   // --- Data source --------------------------------------------------------
-  String dataUrl =
-      "https://raw.githubusercontent.com/jhauga/support-repo/"
-      "refs/heads/esp32-fetch-text/file.txt";
-  uint32_t httpTimeoutMs = 10000UL;
+  String dataUrl = DATA_URL_DEFAULT;
+  uint32_t httpTimeoutMs = DATA_TIMEOUT_DEFAULT;
 
   // --- Display ------------------------------------------------------------
   // `displayType` selects the driver. "lcd_i2c" is built in. The optional
@@ -92,6 +105,12 @@ struct AppConfig {
   // of the whole connect + fetch (which can run tens of seconds on a slow
   // network). Turn off on battery; the default keeps the familiar feedback.
   bool showFetchProgress = true;
+  // Draw the weather glyph set beside a decoded forecast, on panels that hold
+  // user-defined characters. The glyphs are 5x8 on/off bitmaps (Weather.h), so
+  // they cost one column each on the top row and nothing in power. Turn off for
+  // a text-only readout, or when the custom-character slots are needed
+  // elsewhere. Ignored entirely when the fetched payload is not a forecast.
+  bool showWeatherGlyph = DISPLAY_WEATHER_GLYPH_DEFAULT;
 
   // Optional-driver wiring. These are consumed only by the #ifdef-gated drivers
   // in Display.h; the default lcd_i2c build ignores them entirely.
@@ -232,6 +251,7 @@ inline bool loadConfig(AppConfig& cfg, const char* path = "/config.json") {
   cfg.preserveNewlines = display["preserveNewlines"] | cfg.preserveNewlines;
   cfg.displayTimeMs = display["displayTimeMs"] | cfg.displayTimeMs;
   cfg.showFetchProgress = display["showFetchProgress"] | cfg.showFetchProgress;
+  cfg.showWeatherGlyph = display["showWeatherGlyph"] | cfg.showWeatherGlyph;
   // Optional-driver wiring (parallel LCD pins, SPI control pins, matrix size).
   JsonObjectConst parallel = display["parallel"];
   cfg.lcdRsPin = parallel["rs"] | cfg.lcdRsPin;

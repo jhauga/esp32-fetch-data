@@ -84,6 +84,29 @@ reads it and defines the `ARDUINO_OTA` flag when it is `ota`. See
 | `url`           | string | built-in sample URL   | HTTP(S) endpoint returning text.   |
 | `httpTimeoutMs` | number | `10000`               | Request timeout in milliseconds.   |
 
+The whole response body is read into memory and printed, so point `url` at
+something small. A large page will exhaust the heap before it reaches the
+display.
+
+**Weather forecasts.** When the response is a current-conditions JSON document
+with a `current` object holding `temperature_2m`, `weather_code`, and
+(optionally) `is_day`, the firmware decodes it instead of printing it: the top
+row shows the condition, the bottom row the temperature and how it reads, and
+the weather glyphs are drawn beside them (see `display.showWeatherGlyph`). Any
+other response is printed unchanged, so a plain text `url` behaves exactly as
+before.
+
+```json
+"data": {
+  "url": "https://api.open-meteo.com/v1/forecast?latitude=<LATITUDE>&longitude=<LONGITUDE>&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit&timezone=auto",
+  "httpTimeoutMs": 10000
+}
+```
+
+Substitute the coordinates of the location to report on. The response is a few
+hundred bytes and needs no key or custom header, which is what keeps it inside
+the memory budget above.
+
 ### `display`
 
 | Key                 | Type    | Default    | Description                                                            |
@@ -98,6 +121,14 @@ reads it and defines the `ARDUINO_OTA` flag when it is `ota`. See
 | `preserveNewlines`  | boolean | `false`    | Keep embedded newlines instead of collapsing them to spaces.           |
 | `displayTimeMs`     | number  | `10000`    | How long fetched data stays on screen, after which the display turns off until the next action. |
 | `showFetchProgress` | boolean | `true`     | Show the "Connecting WiFi" / "Fetching data" progress screens while a cycle runs. Set `false` on battery: the display stays dark until the result is ready, so the backlight is lit only for `displayTimeMs` instead of the whole connect and fetch. Result and error screens always show. |
+| `showWeatherGlyph`  | boolean | `true`     | Draw the weather glyphs beside a decoded forecast. Set `false` for a text-only readout, or when the display's user-defined character slots are needed elsewhere. Ignored when the response is not a forecast, or on a display with no user-defined characters. |
+
+**Weather glyphs.** A decoded forecast is drawn with up to three 5x8 on/off
+bitmaps, right-aligned on the top row: the sun or moon, then a cloud and rain or
+snow when the sky calls for them. They are user-defined characters, so only
+displays that support those draw them; the rest show the text alone. The top row
+is fitted around whatever the glyphs occupy, so the two never overlap. The set
+and the rules that pick it are in `src/Weather.h`.
 
 **Unaccounted displays.** If `type` is not a built-in driver, the firmware logs a
 warning and switches to a serial fallback so the device keeps running. Set

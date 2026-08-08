@@ -32,6 +32,12 @@ different displays, triggers, and timing without recompiling.
   screens can be disabled (`display.showFetchProgress = false`) so the display
   stays dark through the whole connect and fetch, lighting the backlight only for
   the result window instead of the tens of seconds a slow connection can take.
+- **Weather readout** - point `data.url` at a current-conditions forecast endpoint and
+  the firmware reads it rather than printing it: the condition on the top row, the
+  temperature and how it reads on the bottom, and up to three on/off glyphs (sun or
+  moon, cloud, rain or snow) drawn beside them from the display's user-defined
+  characters. Turn the glyphs off with `display.showWeatherGlyph`. Any other response
+  is printed unchanged, so a plain text URL behaves exactly as before.
 - **Low-power baseline** - at boot the firmware stops the unused Bluetooth
   controller (this is a WiFi-only design) and ties every GPIO the active
   configuration does not drive to a defined level with an internal pulldown, so no
@@ -74,6 +80,7 @@ The reference circuit uses:
 src/main.cpp           Main program: boot, fetch cycle, sleep/wake logic
 src/Config.h           config.json loader (LittleFS + ArduinoJson) with defaults
 src/Display.h          Display abstraction, I²C LCD driver, serial fallback
+src/Weather.h          Forecast decoding and the on/off display glyphs
 src/Power.h            Low-power baseline: unused peripherals off, unused pins parked
 src/Storage.h          Non-volatile cache of the last fetched value (NVS)
 src/Arduino_ota.h      Optional over-the-air update service (uploadMethod = "ota")

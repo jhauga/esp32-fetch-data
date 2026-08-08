@@ -30,11 +30,18 @@
 #include "Display.h"
 #include "Power.h"
 #include "Storage.h"
+#include "Weather.h"
 
 namespace {
 
 AppConfig g_config;
 DisplayDriver* g_display = nullptr;
+
+// The most recent payload decoded as a forecast, when it was one. Held at file
+// scope so showScreen can style from it the same way the other cases style from
+// their arguments. Reset on every parse attempt, so a plain text payload can
+// never leave the previous forecast on screen.
+weather::Forecast g_forecast;
 
 // Result of a fetch attempt: either fresh data or a reason it failed.
 struct FetchResult {
@@ -65,6 +72,34 @@ String sanitizeData(const String& rawData) {
   }
 
   return cleaned.length() > 0 ? cleaned : "<no data>";
+}
+
+// Columns the forecast glyph set claims on the top row: one per glyph, plus a
+// space so the artwork never touches the label. Zero when the glyphs are turned
+// off, the panel cannot draw them, or the payload was not a forecast.
+uint8_t glyphColumns() {
+  if (!g_config.showWeatherGlyph || g_display == nullptr ||
+      !g_display->supportsGlyphs() || g_forecast.glyphCount == 0) {
+    return 0;
+  }
+  return g_forecast.glyphCount + 1;
+}
+
+// Draw the decoded forecast's glyph set at the right end of the top row. The
+// set and its names come from Weather.h, so the panel draws the same set the
+// weather server asks for. Call after showLines, which blanks the row and
+// leaves these columns free (see glyphColumns).
+void drawForecastGlyphs() {
+  if (glyphColumns() == 0) {
+    return;
+  }
+
+  const uint8_t* bitmaps[weather::kMaxGlyphs];
+  for (uint8_t i = 0; i < g_forecast.glyphCount; ++i) {
+    bitmaps[i] = weather::glyphBitmap(g_forecast.glyphs[i]);
+  }
+  g_display->showGlyphs(bitmaps, g_forecast.glyphCount, 0,
+                        g_display->columns() - g_forecast.glyphCount);
 }
 
 // Print to screen, using switch statement to determine all outputs. Having
@@ -118,10 +153,28 @@ void showScreen(int screenOutput,
       line2 = rawData;
       break;
     }
+    case 6: {
+      // A decoded forecast: the condition reads on the top row and the
+      // temperature with its tone on the bottom, so the whole reading fits two
+      // rows with no label spent on saying it is data. Used for both a fresh
+      // and a cached forecast -- the connection-error notice (case 4) is what
+      // marks the cached one as stale.
+      const uint8_t width = g_display ? g_display->columns() : DISPLAY_COLS_DEFAULT;
+      const uint8_t reserved = glyphColumns();
+      // Trim the label to what the glyphs leave, so the two never collide.
+      line1 = display_detail::fitLine(
+          g_forecast.line1, reserved < width ? width - reserved : width,
+          g_config.preserveNewlines);
+      line2 = g_forecast.line2;
+      break;
+    }
   }
   // output line 1 and line 2 value accordingly
   if (g_display) {
     g_display->showLines(line1, line2);
+    if (screenOutput == 6) {
+      drawForecastGlyphs();
+    }
   }
 }
 
@@ -227,7 +280,10 @@ void runFetchCycle() {
     storage::saveLastData(result.value);
     Serial.print("Fetched data: ");
     Serial.println(result.value);
-    showScreen(3, 0, result.value);
+    // A forecast payload gets the styled two-row reading; anything else falls
+    // through to the plain value screen, so a text data.url is unaffected.
+    showScreen(weather::parse(result.value, g_forecast) ? 6 : 3, 0,
+               result.value);
     return;
   }
 
@@ -240,7 +296,9 @@ void runFetchCycle() {
   if (cached.isEmpty()) {
     cached = "<none>";
   }
-  showScreen(5, 0, cached);
+  // The cache holds the raw payload, so a stored forecast is shown as one
+  // rather than as a screenful of JSON.
+  showScreen(weather::parse(cached, g_forecast) ? 6 : 5, 0, cached);
 }
 
 // An action fired: fetch and show the result, hold it on screen for the
