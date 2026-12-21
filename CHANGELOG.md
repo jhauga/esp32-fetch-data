@@ -3,7 +3,27 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.3.2-alpha] - 2026-08-06
+Development versions take the form `x.y.z-alpha.a.b.c`: `x.y.z` is the release
+the work leads to, and `a.b.c` is the development version within it.
+
+## [1.0.0-alpha.0.4.0] - 2026-12-21
+
+### Added
+
+- `off` power mode (`power.shutdown.method = "off"`): the device runs like
+  `none` for `action.timer.intervalMs` after power-on, then turns itself off -
+  hibernation with every wake source disabled and every RTC power domain off.
+  Nothing on the board can start it again; switching the power off and back
+  on (or pressing the reset button) starts it as a fresh power-on. Suited to a
+  battery pack behind a power switch, so a device left switched on stops
+  draining the pack.
+
+### Changed
+
+- Version numbers use the `x.y.z-alpha.a.b.c` development form. Earlier
+  entries are renamed to match (`0.3.2-alpha` is now `1.0.0-alpha.0.3.2`).
+
+## [1.0.0-alpha.0.3.2] - 2026-08-06
 
 ### Added
 
@@ -35,7 +55,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Light sleep flushes the serial buffer before napping so log lines are no
   longer cut off when the clocks gate down.
 
-## [0.3.1-alpha] - 2026-08-01
+## [1.0.0-alpha.0.3.1] - 2026-08-01
 
 ### Fixed
 
@@ -60,7 +80,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the instant it was shown; a skipped window now falls back to the normal
   `display.displayTimeMs` hold.
 
-## [0.3.0-alpha] - 2026-07-13
+## [1.0.0-alpha.0.3.0] - 2026-07-13
 
 ### Added
 
@@ -86,7 +106,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as a portable stand-in for the newer IDF `gpio_dump_io_configuration` this core
   does not provide. Off by default so normal boots stay quiet.
 
-## [0.2.4-alpha] - 2026-07-12
+## [1.0.0-alpha.0.2.4] - 2026-07-12
 
 ### Added
 
@@ -115,7 +135,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the always-on default because no `config.json` was found on LittleFS - the
   state that silently drains a battery pack in about a day.
 
-## [0.2.3-alpha] - 2026-06-24
+## [1.0.0-alpha.0.2.3] - 2026-06-24
 
 ### Changed
 
@@ -137,7 +157,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   manifest and the firmware image, so GitHub Release download URLs (which 302 to
   the asset CDN) work on-device. Raw hosts that serve directly are unaffected.
 
-## [0.2.2-alpha]
+## [1.0.0-alpha.0.2.2]
 
 ### Changed
 
@@ -168,7 +188,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   explains that the device only answers while its OTA window is open (or
   continuously in `none` power mode).
 
-## [0.2.1-alpha]
+## [1.0.0-alpha.0.2.1]
 
 ### Fixed
 
@@ -179,7 +199,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pins, and light-sleep wake now uses GPIO level wake instead of `ext0`. Any
   valid input pin works; RTC pins still get full deep sleep for the lowest power.
 
-## [0.2.0-alpha]
+## [1.0.0-alpha.0.2.0]
 
 ### Added
 
@@ -218,7 +238,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (including the proxy manifest format), the automated build/release pipeline,
   and the credential-provisioning security model.
 
-## [0.1.0-alpha]
+## [1.0.0-alpha.0.1.0]
 
 ### Added
 
@@ -248,7 +268,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   macros injected by the build script, falling back to the reference `lcd_i2c`
   circuit when the script does not run.
 
-## [0.0.0-alpha]
+## [1.0.0-alpha.0.0.0]
 
 ### Changed
 

@@ -18,9 +18,9 @@ Work in progress or next up, in rough priority order.
       (`src/Config.h`) and documented in `docs/configuration.md` ("re-fetch on
       each trigger rather than re-showing the cached value") but never read by
       `src/main.cpp`, so every trigger always re-fetches. Same class of gap as
-      the `sensor.holdMs` bug fixed in 0.3.1-alpha. Either honor `false` by
-      showing the cached value without a network cycle, or drop the key from
-      config, docs, and the example file.
+      the `sensor.holdMs` bug fixed in 1.0.0-alpha.0.3.1. Either honor `false`
+      by showing the cached value without a network cycle, or drop the key
+      from config, docs, and the example file.
 - [ ] Fix `action.type = "none"` in the always-on power mode. `setup()` runs
       one fetch at boot, but `runPollingLoop()` only refreshes on the timer
       when `actionType == Timer`, so a `none` action never fetches again. The

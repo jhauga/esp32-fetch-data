@@ -44,7 +44,9 @@ enum class ActionType { Button, Sensor, Timer, None };
 //                source does not need forced off (lowest chip-level draw).
 //   LightSleep - CPU naps between fetches; wakes from any GPIO.
 //   None       - always-on polling loop (the simulator-safe default).
-enum class ShutdownMethod { DeepSleep, Hibernate, LightSleep, None };
+//   Off        - always-on polling loop for timer.intervalMs after power-on,
+//                then off with no wake source until the power is cycled.
+enum class ShutdownMethod { DeepSleep, Hibernate, LightSleep, None, Off };
 
 // How a built-with-OTA device looks for an update.
 //   Window   - passively listen for a pushed update for a short window after a
@@ -118,7 +120,8 @@ struct AppConfig {
   bool buttonActiveLow = true;
   int sensorPin = 27;             // RTC-capable GPIO for presence sensor
   uint32_t sensorHoldMs = 1500UL;  // dwell time before a sensor hit counts
-  uint32_t timerIntervalMs = 900000UL;  // 15 min refresh when action == timer
+  // 15 min refresh when action == timer; also the on time of the "off" method.
+  uint32_t timerIntervalMs = 900000UL;
   bool refreshOnAction = true;
 
   // --- Power management ---------------------------------------------------
@@ -160,6 +163,7 @@ inline ShutdownMethod parseShutdown(const String& value) {
   if (v == "lightsleep" || v == "light_sleep") return ShutdownMethod::LightSleep;
   if (v == "hibernate" || v == "hibernation") return ShutdownMethod::Hibernate;
   if (v == "none") return ShutdownMethod::None;
+  if (v == "off") return ShutdownMethod::Off;
   return ShutdownMethod::DeepSleep;
 }
 

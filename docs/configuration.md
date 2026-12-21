@@ -155,14 +155,14 @@ Selects what triggers a fetch.
 | `button.activeLow`   | boolean | `true`   | `true` when the button reads LOW while pressed.                  |
 | `sensor.pin`         | number  | `27`     | Presence-sensor GPIO. RTC-capable to wake from deep sleep; otherwise light sleep is used. |
 | `sensor.holdMs`      | number  | `1500`   | Dwell time before a sensor reading counts as a trigger.          |
-| `timer.intervalMs`   | number  | `900000` | Refresh interval for `timer`/`none` actions (default 15 min).    |
+| `timer.intervalMs`   | number  | `900000` | Refresh interval for `timer`/`none` actions (default 15 min). With `power.shutdown.method = "off"`, the time the device stays on after power-on. |
 | `refreshOnAction`    | boolean | `true`   | Re-fetch on each trigger rather than re-showing the cached value. |
 
 ### `power.shutdown`
 
 | Key       | Type   | Default     | Description                                                          |
 | --------- | ------ | ----------- | ------------------------------------------------------------------- |
-| `method`  | string | `none`      | One of `none`, `lightSleep`, `deepSleep`, `hibernate` (see below).  |
+| `method`  | string | `none`      | One of `none`, `lightSleep`, `deepSleep`, `hibernate`, `off` (see below). |
 
 The default `none` keeps an always-on polling loop, which works everywhere
 (including the Wokwi simulator). The sleep modes are the battery-saving options
@@ -180,6 +180,11 @@ for hardware, from lightest to deepest:
   working - a press still wakes the device exactly as in `deepSleep`. With a
   `timer`/`none` trigger every domain is powered off and only the RTC timer
   wakes the device. Use this on battery.
+- **`off`** - runs like `none` for `action.timer.intervalMs` after power-on,
+  then turns the device off: hibernation with every wake source disabled, so
+  nothing on the board can start it again. Switching the power off and back on
+  (or pressing the reset button) starts it as a fresh power-on. Use this with
+  a power switch on battery, so a device left switched on turns itself off.
 
 On a typical dev board the regulator and power LED draw a few mA on their own,
 which dwarfs the microamp-level difference between `deepSleep` and `hibernate`.

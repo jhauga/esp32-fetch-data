@@ -1,7 +1,7 @@
 # [esp32-fetch-data](https://jhauga.github.io/esp32-fetch-data/)
 
 - `ctrl + click` to view [documentation](https://jhauga.github.io/esp32-fetch-data/index.html)
-- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `0.3.0`
+- `ctrl + click` to see the project on [wokwi.com](https://wokwi.com/projects/467393527818771457) at version `1.0.0-alpha.0.3.0`
 
 Firmware for an ESP32 that fetches a text data file over WiFi and prints it to a
 character display. It is built for low-power, battery-friendly operation and is
@@ -153,5 +153,6 @@ after the display window the device enters deep sleep and a button press wakes i
 also powers off the RTC memories and oscillators while asleep - the RTC peripherals
 stay on automatically when a button/sensor wake needs them, so a press still wakes
 the device. `"lightSleep"` is a middle ground that naps between fetches without a
-full power-down. In every mode the display is dark except while showing a fresh
-result.
+full power-down. `"off"` stays awake like `"none"` for `action.timer.intervalMs`
+after power-on, then turns the device off until the power is switched off and
+back on. In every mode the display is dark except while showing a fresh result.

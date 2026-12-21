@@ -394,10 +394,38 @@ void enterDeepSleep() {
   esp_deep_sleep_start();
 }
 
-// "Always on" loop used when shutdown method is "none": the MCU stays awake but
-// the display is kept dark, lighting up only to show a fetch. Poll the button
-// (and refresh on the timer interval), then blank the display once its window
-// elapses.
+// Turns the device off for the "off" shutdown method once its on time
+// (timer.intervalMs from power-on) has passed. This is hibernation with every
+// wake source disabled and every RTC power domain off, the lowest state the
+// chip has: nothing inside the ESP32 can start it again. Switching the power
+// off and back on (or pressing the EN/reset button) restarts it as a fresh
+// power-on.
+void powerOff() {
+  Serial.println("Power: on time elapsed; turning off until the next power-on.");
+  displayOff();
+  wifiOff();
+
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC8M, ESP_PD_OPTION_OFF);
+
+  Serial.flush();
+  esp_deep_sleep_start();
+}
+
+// True when the always-on OTA listener is running and needs the WiFi link kept
+// up between fetches. Only the "none" method starts that listener.
+bool otaListenerActive() {
+  return ota::enabled() && g_config.shutdownMethod == ShutdownMethod::None;
+}
+
+// "Always on" loop used when shutdown method is "none" (and by "off" until its
+// on time elapses): the MCU stays awake but the display is kept dark, lighting
+// up only to show a fetch. Poll the button (and refresh on the timer interval),
+// then blank the display once its window elapses.
 void runPollingLoop() {
   static int lastButtonState = HIGH;
   static int lastSensorState = LOW;
@@ -411,7 +439,7 @@ void runPollingLoop() {
     if (lastSensorState == LOW && currentSensorState == HIGH &&
         sensorHoldSatisfied()) {
       runFetchCycle();
-      if (!ota::enabled()) {
+      if (!otaListenerActive()) {
         wifiOff();
       }
       displayActive = true;
@@ -433,7 +461,7 @@ void runPollingLoop() {
       runFetchCycle();
       // Idle with the radio off; the next press reconnects. OTA builds keep it
       // up because the always-on listener needs the link.
-      if (!ota::enabled()) {
+      if (!otaListenerActive()) {
         wifiOff();
       }
       displayActive = true;
@@ -446,7 +474,7 @@ void runPollingLoop() {
       millis() - lastRefreshAt >= g_config.timerIntervalMs) {
     lastRefreshAt = millis();
     runFetchCycle();
-    if (!ota::enabled()) {
+    if (!otaListenerActive()) {
       wifiOff();
     }
     displayActive = true;
@@ -496,6 +524,8 @@ const char* shutdownMethodName(ShutdownMethod method) {
       return "lightSleep";
     case ShutdownMethod::None:
       return "none (always on)";
+    case ShutdownMethod::Off:
+      return "off (always on, then off after timer.intervalMs)";
   }
   return "unknown";
 }
@@ -555,7 +585,8 @@ void setup() {
   Serial.printf("Power: shutdown method '%s'.\n",
                 shutdownMethodName(g_config.shutdownMethod));
 
-  if (g_config.shutdownMethod == ShutdownMethod::None) {
+  if (g_config.shutdownMethod == ShutdownMethod::None ||
+      g_config.shutdownMethod == ShutdownMethod::Off) {
     // The always-on loop spends nearly all its time idle, so run the core at
     // 80 MHz (the lowest clock the WiFi stack supports) to roughly halve the
     // awake current. The sleep modes keep the default clock so a fetch
@@ -601,7 +632,7 @@ void setup() {
       g_config.shutdownMethod == ShutdownMethod::Hibernate) {
     enterDeepSleep();  // does not return
   }
-  // ShutdownMethod::None / LightSleep fall through to loop().
+  // ShutdownMethod::None / Off / LightSleep fall through to loop().
 
   // Always-on (`none`) mode keeps a continuous OTA listener so updates are
   // available any time, not just in the post-fetch window. The sleep modes use
@@ -619,6 +650,18 @@ void loop() {
 
   if (g_config.shutdownMethod == ShutdownMethod::None) {
     ota::poll(g_config);  // periodic auto-refresh on steady power (periodic mode)
+    runPollingLoop();
+    return;
+  }
+
+  // Off: run the always-on loop until timer.intervalMs has passed since
+  // power-on (millis() starts at zero on every boot, and this method never
+  // sleeps), then turn off until the power is cycled. The check comes first so
+  // a timer action does not start one last fetch right at the cutoff.
+  if (g_config.shutdownMethod == ShutdownMethod::Off) {
+    if (millis() >= g_config.timerIntervalMs) {
+      powerOff();  // does not return
+    }
     runPollingLoop();
     return;
   }
